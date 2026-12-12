@@ -25,13 +25,15 @@ jobs:
   # Build job
   build:
     runs-on: ubuntu-24.04
+    outputs:
+      pages_enabled: ${{ steps.check.outputs.enabled }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24'        
+          node-version: '24'
       - name: Setup Ruby, JRuby and TruffleRuby
         uses: ruby/setup-ruby@v1.328.0
         with:
@@ -46,9 +48,31 @@ jobs:
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v6.0.0
+        # GitHub Pages has not been enabled in the repository settings yet, so this
+        # step cannot fetch the site metadata. Do not fail the build because of that.
+        continue-on-error: true
+      - name: Check whether GitHub Pages is enabled
+        id: check
+        run: |
+          if [ "${{ steps.pages.outcome }}" = "success" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "GitHub Pages is enabled; the site will be deployed by the deploy job."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "GitHub Pages is not enabled for this repository yet."
+            echo "Enable it under Settings -> Pages -> Build and deployment -> Source: GitHub Actions."
+            echo "Deployment will start automatically once Pages is enabled."
+          fi
       - name: Build with Jekyll
-        # Outputs to the './_site' directory by default
-        run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
+        # Outputs to the './_site' directory by default.
+        # When Pages is enabled, the base path provided by configure-pages is used;
+        # otherwise the build falls back to the baseurl defined in _config.yml.
+        run: |
+          if [ "${{ steps.pages.outcome }}" = "success" ]; then
+            bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
+          else
+            bundle exec jekyll build
+          fi
         env:
           JEKYLL_ENV: production
       - name: Upload GitHub Pages artifact
@@ -61,6 +85,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
+    # Deployment only happens once GitHub Pages is enabled in the repository settings.
+    if: needs.build.outputs.pages_enabled == 'true'
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
