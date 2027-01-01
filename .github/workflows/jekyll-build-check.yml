@@ -22,3 +22,22 @@ jobs:
         run: bundle exec jekyll build --baseurl "/LJT-Homepage"
         env:
           JEKYLL_ENV: production
+      - name: Verify generated pages and publications
+        run: |
+          test -f _site/index.html
+          test -f _site/publications/index.html
+          for title in \
+            "SynLogic:" \
+            "On the Perception Bottleneck of VLMs for Chart Understanding" \
+            "On the Universal Truthfulness Hyperplane Inside LLMs" \
+            "In-Context Sharpness as Alerts" \
+            "C-Eval:" \
+            "Composing Parameter-Efficient Modules with Arithmetic Operations"; do
+            grep -F "$title" _site/index.html > /dev/null
+            grep -F "$title" _site/publications/index.html > /dev/null
+          done
+          if grep -F "{% include" _site/index.html; then
+            echo "Unprocessed Liquid include found in About"
+            exit 1
+          fi
+          echo "Verified all six publications in generated About and Publications pages."
